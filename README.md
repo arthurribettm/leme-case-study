@@ -1,6 +1,25 @@
 # Leme (working name): Multi-Tenant Clinic Management Case Study
 
-Leme is a web platform for small physiotherapy, pilates, and aesthetics clinics that I am building at COREX Studios with a partner. The source code is private because it runs real clinics with patient health records. A public UI preview with fictional data, no login, and no backend is live at [leme-areas.corex-clinicas.pages.dev](https://leme-areas.corex-clinicas.pages.dev).
+Leme is a web platform for small physiotherapy, pilates, and aesthetics clinics that I design, build and test on my own at COREX Studios. It is in use by its first paying customers. The source code is private because the product holds patient health records. A public UI preview with fictional data, no login, and no backend is live at [leme-areas.corex-clinicas.pages.dev](https://leme-areas.corex-clinicas.pages.dev).
+
+## Screens
+
+These come from the public preview. Clinics and patients are fictional, and the interface is in Portuguese.
+
+![Physiotherapy patient record on a computer, with a body map and progress by exercise](docs/img/fisio-record-desktop.png)
+
+![Physiotherapy home screen on a computer](docs/img/fisio-home-desktop.png)
+
+| Physiotherapy home | Aesthetics schedule | Aesthetics client record |
+|---|---|---|
+| ![Physiotherapy home on a phone](docs/img/fisio-home-mobile.png) | ![Aesthetics schedule on a phone](docs/img/estetica-schedule-mobile.png) | ![Aesthetics client record with package balances on a phone](docs/img/estetica-record-mobile.png) |
+
+## How I test it
+
+- **SQL isolation and integrity suites:** Transaction-rolled-back tests run on PGlite and Supabase to verify cross-tenant isolation, audit trails, `DELETE` rejection, optimistic locking, token hashing, signup caps, and invites. I mutation-tested the isolation suite by breaking RLS rules.
+- **API-level role probes:** Scripts log in as owner, clinician, and reception test accounts to verify zero cross-clinic rows across 37 tables and zero financial rows for non-finance roles.
+- **Playwright end-to-end suites:** Tests at 360 px, 390 px, and 1280 px cover login, offline queueing and resync, photo uploads, PDFs, imports, ZIP exports, and template-text checks.
+- **Data-module unit tests:** Mocked Supabase tests cover pagination past 1,000 rows, preserved queues on 401 expiry, `localStorage` limits, and version conflicts.
 
 ## The problem
 
@@ -24,11 +43,11 @@ These clinics need a mobile-first daily workflow shaped around their specialty, 
 - **Self-service signup with 7-day trial:** Schema, daily cap, and day-8 read-only lock trigger are built, kept behind a closed config flag until CAPTCHA, IP rate limits, and reviewed terms are in place.
 - **Automated WhatsApp delivery:** Scheduled messaging via official Meta Cloud API coexistence.
 - **Encrypted off-site backups:** Daily encrypted dumps to Cloudflare R2 alongside managed database backups.
-- **Frontend migration and clinical extras:** Moving pilot clinics onto the unified React + Vite + TypeScript frontend, plus exercise sheets, patient self-registration links, and safe offline cold start.
+- **Frontend migration and clinical extras:** Moving live clinics onto the unified React + Vite + TypeScript frontend, plus exercise sheets, patient self-registration links, and safe offline cold start.
 
 ## Architecture
 
-The two pilot clinics launched on lightweight static PWAs wired to a shared Supabase sync and offline write-queue module so approved screens could go live quickly. In parallel, I built the unified multi-area shell in React, Vite, and TypeScript (shown in the preview) against the same Postgres schema and JSONB contract so clinics can move over screen by screen.
+The first version launched on lightweight static PWAs wired to a shared Supabase sync and offline write-queue module so approved screens could go live quickly. In parallel, I built the unified multi-area shell in React, Vite, and TypeScript (shown in the preview) against the same Postgres schema and JSONB contract so clinics can move over screen by screen.
 
 The backend is one Supabase project in São Paulo providing Postgres with Row-Level Security per clinic (`empresa_id`), Supabase Auth, private Storage buckets with signed URLs, and PL/pgSQL triggers for audit trails, optimistic locking (`versao`), and delete protection. Cloudflare Pages serves static assets with strict CSP, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`.
 
@@ -44,37 +63,18 @@ flowchart LR
   CLI["Operator CLI (nova-clinica)"] --> DB
 ```
 
-Screenshots below come from the public React + Vite + TypeScript UI preview with fictional data:
-
-![Physiotherapy desktop home view](docs/img/fisio-home-desktop.png)
-
-![Physiotherapy desktop patient record with body map](docs/img/fisio-record-desktop.png)
-
-![Physiotherapy mobile home view](docs/img/fisio-home-mobile.png)
-
-![Aesthetics mobile schedule view](docs/img/estetica-schedule-mobile.png)
-
-![Aesthetics mobile client record with package balances](docs/img/estetica-record-mobile.png)
-
 ## Decisions and trade-offs
 
 1. **One shared Postgres backend with RLS per clinic:** Avoids duplicating infrastructure and keeps migrations uniform. Composite `(empresa_id, id)` keys prevent cross-tenant references. The trade-off is blast radius if an RLS policy regresses, mitigated by mandatory SQL isolation tests before every migration.
 2. **Typed filter columns plus JSONB, with split financial tables:** Indexed columns sit beside a `dados` JSONB payload so specialties share one core schema. When an API probe showed reception could read monthly fees inside `pacientes.dados` in physiotherapy, I moved fees into a dedicated financial-only table (`pacientes_valores`, matching `sessoes_valores` in aesthetics) enforced by RLS.
-3. **One-tap confirmation links before Meta API automation:** Waiting on Meta Tech Provider approval would have delayed pilots, and unofficial WhatsApp automation risks bans. Manual reminders carry a public confirmation link backed by a single-use code: only its hash is stored, tokens expire after the appointment window, and patients never need an account.
+3. **One-tap confirmation links before Meta API automation:** Waiting on Meta Tech Provider approval would have delayed the launch, and unofficial WhatsApp automation risks bans. Manual reminders carry a public confirmation link backed by a single-use code: only its hash is stored, tokens expire after the appointment window, and patients never need an account.
 4. **Closed self-signup until abuse controls are ready:** Although the trial schema and day-8 read-only lock exist, a config flag keeps signup closed until CAPTCHA, IP limits, and reviewed terms are active.
 5. **LGPD-minded records and non-destructive lifecycle:** Triggers reject `DELETE` on clinical tables even for privileged roles, forcing archival via `excluido_em`. Every write logs before/after snapshots to a permission-scoped audit table, and owners can export all CSVs and photos in one ZIP.
-6. **Offline write queue without unencrypted cold-start health cache:** Edits on weak Wi-Fi queue locally with backoff and version checks (`PT409`). I avoided caching full health records for offline cold start until we choose between client encryption or schedule-only caching.
-
-## How I test it
-
-- **SQL isolation and integrity suites:** Transaction-rolled-back tests run on PGlite and Supabase to verify cross-tenant isolation, audit trails, `DELETE` rejection, optimistic locking, token hashing, signup caps, and invites. I mutation-tested the isolation suite by breaking RLS rules.
-- **API-level role probes:** Scripts log in as owner, clinician, and reception test accounts to verify zero cross-clinic rows across 37 tables and zero financial rows for non-finance roles.
-- **Playwright end-to-end suites:** Tests at 360 px, 390 px, and 1280 px cover login, offline queueing and resync, photo uploads, PDFs, imports, ZIP exports, and template-text checks.
-- **Data-module unit tests:** Mocked Supabase tests cover pagination past 1,000 rows, preserved queues on 401 expiry, `localStorage` limits, and version conflicts.
+6. **Offline write queue without unencrypted cold-start health cache:** Edits on weak Wi-Fi queue locally with backoff and version checks (`PT409`). I avoided caching full health records for offline cold start until I choose between client encryption or schedule-only caching.
 
 ## Results so far
 
-Leme is in pilot with two real clinics (one physiotherapy/pilates, one aesthetics). On test clinics, onboarding to the first recorded appointment takes 4 to 6 minutes. On throttled 4G (1.6 Mbps, 150 ms latency, 4x CPU slowdown), login loads in 3.6 to 4.1 seconds (~240 KB) with zero console errors. API probes confirmed zero leakage across 37 tables.
+Leme is in use by its first paying customers. On test clinics, onboarding to the first recorded appointment takes 4 to 6 minutes. On throttled 4G (1.6 Mbps, 150 ms latency, 4x CPU slowdown), login loads in 3.6 to 4.1 seconds (~240 KB) with zero console errors. API probes confirmed zero leakage across 37 tables.
 
 ## What I would do differently and next
 
