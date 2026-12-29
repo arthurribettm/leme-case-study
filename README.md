@@ -1,3 +1,5 @@
+[English](README.md) · [Português](README.pt-BR.md)
+
 # Leme
 
 A clinic app for physiotherapy, pilates and aesthetics, made for the phone in the owner's pocket. I design, build and test it on my own, and it is in use by its first paying customers.
